@@ -53,6 +53,7 @@ sqlite3 -readonly database/sports.db "SELECT id FROM collection_runs WHERE sport
 | Fetch weather now | `python -m collectors.nfl_weather` |
 | Preview grading (writes nothing) | `python -m scripts.grade_nfl_predictions_v2` |
 | Elo vs market backtest | `python -m evaluation.elo_vs_market` |
+| Weekly scorecard: all models vs market (`--pdf` saves a copy) | `python -m scripts.weekly_scorecard` |
 | Did the market move toward the model? | `python -m scripts.closing_line_value` |
 | Preview the cost of a player props pull | `python -m collectors.nfl_props --team Steelers` |
 | Pull player props (spends API credits) | add `--yes` to the line above |
