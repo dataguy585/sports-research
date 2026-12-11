@@ -95,7 +95,8 @@ CREATE TABLE IF NOT EXISTS game_results (
     completed_at TEXT,
     retrieved_at TEXT NOT NULL,
     source TEXT NOT NULL,
-    source_payload_sha256 TEXT
+    source_payload_sha256 TEXT,
+    first_retrieved_at TEXT
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_game_results_unique
