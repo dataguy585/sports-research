@@ -4,6 +4,7 @@ Stats use only weeks before the game's week. Nothing here feeds a model.
 """
 
 import re
+import textwrap
 from functools import lru_cache
 
 import pandas as pd
@@ -111,9 +112,10 @@ def short_practice(value):
 
 
 def injury_lines(team_name, rows, week, as_of):
-    """Name the players who matter; count the rest."""
+    """Detail the players who matter, then name everyone else."""
     team = normalize_team(team_name)
     shown = []
+    others = []
 
     for row in rows:
         status = row.get("report_status") or ""
@@ -127,6 +129,9 @@ def injury_lines(team_name, rows, week, as_of):
             or status in STATUS_ORDER
             or (starter and practice != "full")
         ):
+            position = row.get("position") or "?"
+            note = f" ({practice})" if practice else ""
+            others.append(f"{position} {row['full_name']}{note}")
             continue
 
         shown.append((quarterback, status, practice, share, row))
@@ -142,7 +147,8 @@ def injury_lines(team_name, rows, week, as_of):
     lines = [f"  {team_name}: {len(rows)} listed"]
 
     for quarterback, status, practice, share, row in shown:
-        injury = row.get("report_primary_injury") or "not given"
+        injury = row.get("report_primary_injury")
+        injury = f" ({injury})" if injury else ""
         state = status or (f"practice {practice}" if practice else "listed")
         usage = "" if share is None else f", {share * 100:.0f}% of snaps"
         hurt = status in STATUS_ORDER or practice in ("DNP", "limited")
@@ -152,8 +158,8 @@ def injury_lines(team_name, rows, week, as_of):
             position = "QB INJURY:"
 
         lines.append(
-            f"    {position} {row['full_name']} - {state} "
-            f"({injury}){usage}"
+            f"    {position} {row['full_name']} - {state}"
+            f"{injury}{usage}".rstrip()
         )
 
         important = quarterback or (share or 0) >= 0.5
@@ -167,10 +173,18 @@ def injury_lines(team_name, rows, week, as_of):
             if backup:
                 lines.append(f"       depth chart replacement: {backup}")
 
-    hidden = len(rows) - len(shown)
-
-    if hidden:
-        lines.append(f"    + {hidden} others not shown")
+    if others:
+        # Keep each name on one line when wrapping.
+        joined = ", ".join(name.replace(" ", "\xa0") for name in others)
+        wrapped = textwrap.wrap(
+            f"Also listed: {joined}",
+            width=92,
+            initial_indent="    ",
+            subsequent_indent="      ",
+            break_long_words=False,
+            break_on_hyphens=False,
+        )
+        lines.extend(line.replace("\xa0", " ") for line in wrapped)
 
     return lines
 
