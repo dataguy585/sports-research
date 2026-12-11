@@ -286,13 +286,16 @@ def save_pdf(lines, path):
     from reportlab.lib.pagesizes import letter
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import inch
-    from reportlab.platypus import Preformatted, SimpleDocTemplate
+    from reportlab.platypus import (
+        Preformatted, SimpleDocTemplate, Spacer,
+    )
 
     plain = ParagraphStyle("plain", fontName="Courier", fontSize=8.5,
                            leading=10.5)
     bold = ParagraphStyle("bold", parent=plain, fontName="Courier-Bold")
     story = [
-        Preformatted(line or " ", bold if line[:2].isupper() else plain)
+        Preformatted(line, bold if line[:2].isupper() else plain)
+        if line else Spacer(1, plain.leading)
         for line in lines
     ]
     path.parent.mkdir(parents=True, exist_ok=True)
