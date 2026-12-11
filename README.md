@@ -20,15 +20,18 @@ Model-versus-market gaps are research flags, not betting recommendations.
 | Injuries | Wed-Sat 12:15, 5:15, 10:15 pm; Sun 8:15, 11:15 am | `logs/nfl_injuries_refresh.log` |
 | Team efficiency | Tue, Wed 8:00 pm | `journalctl -u marketedge-nfl-efficiency` |
 | Weather (cron) | Checks hourly, fetches more often near kickoff | `logs/nfl_weather_refresh.log` |
-| MLB odds (cron) | Every 4 hours | `logs/odds_pipeline.log` |
+| MLB odds (cron) | **Paused** since Dec 10, 2026 (normally every 4 hours) | `logs/odds_pipeline.log` |
 
 The first four are systemd timers (files in `systemd/`). The last two are in
 `crontab -e` on the server and are not otherwise stored in this repo:
 
 ```
-0 */4 * * * cd /home/cory/sports-research && /home/cory/sports-research/.venv/bin/python -m scripts.collect_odds --sport mlb >> /home/cory/sports-research/logs/odds_pipeline.log 2>&1
+#0 */4 * * * cd /home/cory/sports-research && /home/cory/sports-research/.venv/bin/python -m scripts.collect_odds --sport mlb >> /home/cory/sports-research/logs/odds_pipeline.log 2>&1
 0 * * * * cd /home/cory/sports-research && flock -n /tmp/marketedge-weather.lock .venv/bin/python -m scripts.refresh_nfl_weather >> logs/nfl_weather_refresh.log 2>&1
 ```
+
+To turn MLB back on in spring, run `crontab -e` and delete the `#` at the start
+of the `mlb` line.
 
 ## Commands
 
