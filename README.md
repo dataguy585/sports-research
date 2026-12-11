@@ -1,0 +1,90 @@
+# MarketEdge Lab
+
+Collects sportsbook odds, compares them with an Elo model, saves the predictions
+before kickoff and grades them after the games. NFL is the main pipeline.
+Model-versus-market gaps are research flags, not betting recommendations.
+
+## How it flows
+
+1. Collect odds, then build a no-vig market consensus.
+2. Save ("freeze") predictions: market, model (`NFL-ELO-v1.2`), injuries,
+   weather and team efficiency.
+3. After games, pull final scores and grade the predictions.
+
+## What runs on its own (Eastern time)
+
+| Job | When | Log |
+|---|---|---|
+| NFL checkpoint: odds + saved predictions | Tue 4:00 pm; Thu 7:45 pm; Sat 6:00 pm; Sun 8:00 am, 12:30, 3:30, 7:45 pm; Mon 7:45 pm | `logs/nfl_checkpoints.log` |
+| Results and grading | Daily 6:00 am | `logs/nfl_results.log` |
+| Injuries | Wed-Sat 12:15, 5:15, 10:15 pm; Sun 8:15, 11:15 am | `logs/nfl_injuries_refresh.log` |
+| Team efficiency | Tue, Wed 8:00 pm | `journalctl -u marketedge-nfl-efficiency` |
+| Weather (cron) | Checks hourly, fetches more often near kickoff | `logs/nfl_weather_refresh.log` |
+| MLB odds (cron) | Every 4 hours | `logs/odds_pipeline.log` |
+
+The first four are systemd timers (files in `systemd/`). The last two are in
+`crontab -e` on the server and are not otherwise stored in this repo:
+
+```
+0 */4 * * * cd /home/cory/sports-research && /home/cory/sports-research/.venv/bin/python -m scripts.collect_odds --sport mlb >> /home/cory/sports-research/logs/odds_pipeline.log 2>&1
+0 * * * * cd /home/cory/sports-research && flock -n /tmp/marketedge-weather.lock .venv/bin/python -m scripts.refresh_nfl_weather >> logs/nfl_weather_refresh.log 2>&1
+```
+
+## Commands
+
+Run from the project folder. First: `cd ~/sports-research && source .venv/bin/activate`
+
+Find the latest NFL run number (used as `RUN` below):
+
+```
+sqlite3 -readonly database/sports.db "SELECT id FROM collection_runs WHERE sport='americanfootball_nfl' AND status='VALID' AND event_count>0 ORDER BY id DESC LIMIT 1;"
+```
+
+| To do this | Command |
+|---|---|
+| Slate report | `python -m reports.nfl_slate --run RUN` |
+| Slate report as PDF (saved in `reports/output/`) | `python -m scripts.export_nfl_slate_pdf --run RUN` |
+| Check data is fresh | `python -m scripts.health --sport nfl` |
+| Sportsbook coverage | `python -m scripts.coverage --sport nfl` |
+| Line movement | `python -m evaluation.line_movement --sport nfl` |
+| Fetch weather now | `python -m collectors.nfl_weather` |
+| Preview grading (writes nothing) | `python -m scripts.grade_nfl_predictions_v2` |
+| Elo vs market backtest | `python -m evaluation.elo_vs_market` |
+
+Note: the backtests in `evaluation/` do not apply the 50% offseason regression
+that the live model uses.
+
+## Setup on a new machine
+
+```
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+echo "ODDS_API_KEY=your-key" > .env
+.venv/bin/python -m database.init_db
+.venv/bin/python -m scripts.backfill_nfl_results --seasons 2025 2026
+```
+
+Then install the timers and add the two cron lines. Never commit `.env`.
+
+## Back up the data
+
+The database (`database/sports.db`) and raw downloads (`data/`) are **not** on
+GitHub. To copy the database safely while jobs are running:
+
+```
+sqlite3 database/sports.db ".backup '$HOME/sports-backup.db'"
+```
+
+Copy that file to another machine.
+
+## Before the 2027 season
+
+`2026` is written into the code. Search for it with `git grep -n 2026`: the
+collectors, `reports/nfl_slate.py`, `scripts/checkpoint_nfl.py` and two service
+files under `systemd/`.
+
+## Not yet on GitHub
+
+These exist only on the server and are not described here yet:
+`models/elo_v1_3.py`, `scripts/backtest_nfl_elo_epa.py`,
+`scripts/compare_nfl_models.py`, `scripts/import_historical_nfl_efficiency.py`.
