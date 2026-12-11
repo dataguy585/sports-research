@@ -45,6 +45,9 @@ def get_slate(run_id: int) -> str:
             print(result.stderr, end="", file=sys.stderr)
         raise SystemExit(result.returncode)
 
+    if result.stderr:
+        print(result.stderr, end="", file=sys.stderr)
+
     return result.stdout
 
 
@@ -71,7 +74,7 @@ def add_page_number(canvas, doc):
 
 # Lines that start a block which should stay together on one page.
 BLOCK_START = re.compile(
-    r"^(INJURY CONTEXT|EFFICIENCY CONTEXT|WEATHER|BEST AVAILABLE|"
+    r"^(INJURY CONTEXT|GAME INFO|PLAYERS AND|EFFICIENCY CONTEXT|WEATHER|BEST AVAILABLE|"
     r"FAIR MONEYLINE|MARKET |LINE MOVEMENT|NFL-ELO|\d+\. )"
 )
 # Of those, the ones that are labels and get bold type.
@@ -163,7 +166,7 @@ def report_flowables(text, heading_style, game_style, body_style):
         if BLOCK_START.match(line):
             flush()
 
-        if "QB CHANGE:" in line:
+        if "QB CHANGE:" in line or "QB INJURY:" in line:
             block.append((line, warning_style))
         elif BLOCK_START.match(line) and LABEL.match(line):
             block.append((line, bold_style))
