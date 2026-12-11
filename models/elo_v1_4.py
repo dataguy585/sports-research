@@ -88,7 +88,9 @@ class State:
         if pd.isna(qb_id) or len(past) < QB_MIN_HISTORY:
             return False
 
-        return qb_id != Counter(past).most_common(1)[0][0]
+        # Anyone tied for the most starts counts as a usual starter.
+        starts = Counter(past)
+        return starts[qb_id] < max(starts.values())
 
     def elo_difference(self, game):
         """Home minus away, before any quarterback adjustment."""
