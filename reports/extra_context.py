@@ -5,6 +5,7 @@ Stats use only weeks before the game's week. Nothing here feeds a model.
 
 import re
 import textwrap
+from collections import Counter
 from functools import lru_cache
 
 import pandas as pd
@@ -111,17 +112,56 @@ def short_practice(value):
     return ""
 
 
+def key_quarterbacks(team, week):
+    """This game's listed starter plus whoever started most of the last 8."""
+    games = schedule()
+    games = games[
+        (games["season"] == SEASON)
+        & (games["week"] <= week)
+        & ((games["home_team"] == team) | (games["away_team"] == team))
+    ].sort_values("week")
+
+    listed, past = set(), []
+
+    for game in games.itertuples():
+        name = (
+            game.home_qb_name
+            if game.home_team == team
+            else game.away_qb_name
+        )
+
+        if pd.isna(name):
+            continue
+
+        if game.week == week:
+            listed.add(name_key(name))
+        elif pd.notna(game.home_score):
+            past.append(name_key(name))
+
+    starts = Counter(past[-8:])
+    most = max(starts.values(), default=0)
+
+    return listed | {name for name, count in starts.items() if count == most}
+
+
 def injury_lines(team_name, rows, week, as_of):
     """Detail the players who matter, then name everyone else."""
     team = normalize_team(team_name)
     shown = []
     others = []
+    key_qbs = key_quarterbacks(team, week)
 
     for row in rows:
         status = row.get("report_status") or ""
         practice = short_practice(row.get("practice_status"))
         share = snap_share(team, row["full_name"], week)
         quarterback = row.get("position") == "QB"
+
+        # A backup quarterback's injury should not read like a starter's.
+        if quarterback and name_key(row["full_name"]) not in key_qbs:
+            quarterback = False
+            share = None
+
         starter = share is not None and share >= 0.5
 
         if not (
