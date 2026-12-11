@@ -1,10 +1,12 @@
 import argparse
+import re
 import sqlite3
 from datetime import datetime
 from statistics import median
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from models import elo_v1_4
 from models.elo_v1_2 import (
     predict_run,
     MODEL_VERSION,
@@ -32,6 +34,38 @@ def format_kickoff(value):
     return dt.astimezone(ET).strftime(
         "%a %b %d, %Y %I:%M %p ET"
     )
+
+
+def qb_warnings(notes, home, away):
+    """Turn v1.4 notes into one readable line per quarterback change."""
+    names = {elo_v1_4.team_code(team): team for team in (home, away)}
+
+    return [
+        f"QB CHANGE: {names.get(code, code)} - {quarterback}"
+        for code, quarterback in re.findall(
+            r"QB change: (\w+) \(([^)]*)\)", notes or ""
+        )
+    ]
+
+
+def comparison_predictions(run_id):
+    """v1.4 numbers shown beside v1.2. A failure never stops the report."""
+    probabilities = {}
+    warnings = {}
+
+    try:
+        for row in elo_v1_4.predict_run(run_id):
+            event_id = row["event_id"]
+            probabilities[(event_id, row["outcome_name"])] = (
+                row["model_probability"]
+            )
+            warnings[event_id] = qb_warnings(
+                row["notes"], row["home_team"], row["away_team"]
+            )
+    except Exception as exc:
+        return {}, {}, str(exc)
+
+    return probabilities, warnings, None
 
 
 def research_status(edge):
@@ -376,6 +410,8 @@ def main():
         for row in predictions
     }
 
+    shadow, qb_notes, shadow_error = comparison_predictions(args.run)
+
     print()
     print("=" * 76)
     print("MARKETEDGE LAB — NFL SLATE REPORT")
@@ -388,6 +424,18 @@ def main():
     print(f"Model:             {MODEL_VERSION}")
     print(f"K / HFA / Regress: {K_FACTOR} / {HOME_ADVANTAGE} / "
           f"{OFFSEASON_REGRESSION:.2f}")
+
+    if shadow_error:
+        print(
+            f"Comparison model:  v1.4 UNAVAILABLE, no QB change "
+            f"warnings ({shadow_error})"
+        )
+    else:
+        print(f"Comparison model:  {elo_v1_4.MODEL_VERSION}")
+        print(
+            "QB CHANGE means the listed starter is not who started most "
+            "of the\nlast 8 games. Rankings below use v1.2, which ignores it."
+        )
 
     print(
         "Movement baseline: latest eligible "
@@ -581,8 +629,8 @@ def main():
 
             if market_type == "spread":
                 print(
-                    f"{matchup} | "
-                    f"{team} "
+                    f"{matchup}\n"
+                    f"   {team} "
                     f"{old_line:+.1f} → "
                     f"{new_line:+.1f} "
                     f"({move:+.1f}) | "
@@ -590,8 +638,8 @@ def main():
                 )
             else:
                 print(
-                    f"{matchup} | "
-                    f"Total "
+                    f"{matchup}\n"
+                    f"   Total "
                     f"{old_line:.1f} → "
                     f"{new_line:.1f} "
                     f"({move:+.1f}) | "
@@ -624,13 +672,16 @@ def main():
             print(
                 f"{index}. "
                 f"{event['away_team']} @ "
-                f"{event['home_team']} | "
-                f"{row['edge_team']} "
+                f"{event['home_team']}\n"
+                f"   {row['edge_team']} "
                 f"{row['edge'] * 100:+.2f} pp | "
                 f"{research_status(row['edge'])} | "
                 f"{row['market_confidence']} confidence | "
                 f"{event['sportsbook_count']} books"
             )
+
+            for warning in qb_notes.get(event["event_id"], []):
+                print(f"   {warning}")
 
     print()
     for index, row in enumerate(ranked, start=1):
@@ -777,6 +828,8 @@ def main():
              f"Market confidence: "
             f"{row['market_confidence']}"
         )
+        for warning in qb_notes.get(event_id, []):
+            print(warning)
         print()
         print("INJURY CONTEXT")
         if nfl_week is not None:
@@ -1119,6 +1172,26 @@ def main():
             f"Research status:    "
             f"{research_status(row['edge'])}"
         )
+
+        home_shadow = shadow.get((event_id, home))
+        away_shadow = shadow.get((event_id, away))
+
+        print()
+        print(f"{elo_v1_4.MODEL_VERSION} (comparison only)")
+
+        if home_shadow is None or away_shadow is None:
+            print("  Not available for this game.")
+        else:
+            print(f"  {away:<25} {away_shadow * 100:6.2f}%")
+            print(f"  {home:<25} {home_shadow * 100:6.2f}%")
+
+            home_gap = home_shadow - row["home_market"]
+            away_gap = away_shadow - row["away_market"]
+            team, gap = max(
+                ((home, home_gap), (away, away_gap)),
+                key=lambda pair: pair[1],
+            )
+            print(f"  vs market: {team} {gap * 100:+.2f} pp")
 
         if (
             old_home is not None
