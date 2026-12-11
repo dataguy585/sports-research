@@ -5,7 +5,7 @@ import sqlite3
 from datetime import datetime, timezone
 
 from database.db import DB_PATH
-from models import elo_v1_3
+from models import elo_v1_3, elo_v1_4
 from models.elo_v1_2 import MODEL_VERSION, predict_run
 from reports.efficiency_context import matchup_efficiency_context
 from reports.injury_context import matchup_injury_context
@@ -164,18 +164,22 @@ INSERT_SQL = """
 """
 
 
-def shadow_predictions(run_id):
-    """Experimental v1.3 predictions, keyed by event and team.
+# Experimental models saved beside the main one.
+SHADOW_MODELS = (("v1.3", elo_v1_3), ("v1.4", elo_v1_4))
+
+
+def shadow_predictions(run_id, label, model):
+    """Experimental predictions, keyed by event and team.
 
     Any failure is reported and ignored so v1.2 is still saved.
     """
     try:
         return {
             (row["event_id"], row["outcome_name"]): row
-            for row in elo_v1_3.predict_run(run_id)
+            for row in model.predict_run(run_id)
         }
     except Exception as exc:
-        print(f"WARNING: v1.3 unavailable, saving v1.2 only: {exc!r}")
+        print(f"WARNING: {label} unavailable, not saved: {exc!r}")
         return {}
 
 
@@ -243,8 +247,11 @@ def freeze_run(
         for row in predictions
     }
 
-    shadow = shadow_predictions(run_id)
-    shadow_inserted = 0
+    shadows = {
+        label: shadow_predictions(run_id, label, model)
+        for label, model in SHADOW_MODELS
+    }
+    shadow_inserted = {label: 0 for label, _ in SHADOW_MODELS}
 
     current_week = get_current_nfl_week(season)
 
@@ -681,21 +688,30 @@ def freeze_run(
                 f"run {run_id} already frozen"
             )
 
-        # Save v1.3 beside v1.2. Games without efficiency data are
-        # skipped, because v1.3 would only repeat v1.2 there.
-        home_shadow = shadow.get((event_id, home))
-        away_shadow = shadow.get((event_id, away))
+        # Save the experimental models beside v1.2.
+        for label, model in SHADOW_MODELS:
+            home_row = shadows[label].get((event_id, home))
+            away_row = shadows[label].get((event_id, away))
 
-        if (
-            home_shadow
-            and away_shadow
-            and home_shadow["efficiency_snapshot_id"] is not None
-        ):
-            home_v13 = home_shadow["model_probability"]
-            away_v13 = away_shadow["model_probability"]
-            v13_team, v13_edge = max(
-                (home, home_v13 - home_market),
-                (away, away_v13 - away_market),
+            if not home_row or not away_row:
+                continue
+
+            extra = {}
+
+            if "efficiency_snapshot_id" in home_row:
+                # Without efficiency data v1.3 would only repeat v1.2.
+                if home_row["efficiency_snapshot_id"] is None:
+                    continue
+
+                extra["efficiency_snapshot_id"] = (
+                    home_row["efficiency_snapshot_id"]
+                )
+
+            home_probability = home_row["model_probability"]
+            away_probability = away_row["model_probability"]
+            team, difference = max(
+                (home, home_probability - home_market),
+                (away, away_probability - away_market),
                 key=lambda item: item[1],
             )
 
@@ -703,17 +719,17 @@ def freeze_run(
                 INSERT_SQL,
                 {
                     **values,
-                    "model_version": elo_v1_3.MODEL_VERSION,
-                    "home_model_probability": home_v13,
-                    "away_model_probability": away_v13,
-                    "model_disagreement_team": v13_team,
-                    "model_disagreement_pp": v13_edge * 100,
-                    "research_status": research_status(v13_edge),
-                    "efficiency_snapshot_id":
-                        home_shadow["efficiency_snapshot_id"],
+                    **extra,
+                    "model_version": model.MODEL_VERSION,
+                    "home_model_probability": home_probability,
+                    "away_model_probability": away_probability,
+                    "model_disagreement_team": team,
+                    "model_disagreement_pp": difference * 100,
+                    "research_status": research_status(difference),
+                    "notes": home_row.get("notes"),
                 },
             )
-            shadow_inserted += shadow_cursor.rowcount
+            shadow_inserted[label] += shadow_cursor.rowcount
 
     conn.commit()
     conn.close()
@@ -724,7 +740,8 @@ def freeze_run(
     print(f"Model:        {MODEL_VERSION}")
     print(f"Snapshot type:{snapshot_type}")
     print(f"Inserted:     {inserted}")
-    print(f"v1.3 shadow:  {shadow_inserted}")
+    for label, count in shadow_inserted.items():
+        print(f"{label} shadow:  {count}")
     print(f"Skipped:      {skipped}")
 
 

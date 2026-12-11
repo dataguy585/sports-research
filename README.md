@@ -86,6 +86,17 @@ Copy that file to another machine.
 collectors, `reports/nfl_slate.py`, `scripts/checkpoint_nfl.py` and two service
 files under `systemd/`.
 
+## Experimental model: margin of victory and quarterback (v1.4)
+
+Saved beside v1.2 at each checkpoint. `models/elo_v1_4.py` gives bigger wins more
+weight, uses K=20 with 33% offseason regression, drops home advantage at neutral
+sites and takes 80 points from a team starting a different quarterback than usual.
+The starter comes from the nflverse schedule, so a very late change can be missed.
+A "QB change" note is saved with the prediction when the adjustment applies.
+
+On 2023 to 2026 games (settings chosen on 2018 to 2022), Brier score, lower is
+better: v1.2 0.2233, v1.3 0.2215, v1.4 0.2193, market 0.2105.
+
 ## Experimental model: Elo plus efficiency (v1.3)
 
 Each checkpoint saves a v1.3 prediction beside the v1.2 one, so it can be judged
@@ -97,7 +108,7 @@ efficiency (EPA per play). Its weights are first guesses and have not been tuned
 
 | To do this | Command |
 |---|---|
-| Score the saved v1.2 and v1.3 predictions | `python -m scripts.compare_saved_models` |
+| Score saved v1.3 and v1.4 predictions against v1.2 | `python -m scripts.compare_saved_models` |
 | Rebuild v1.3 for past graded games and compare | `python -m scripts.compare_nfl_models` |
 | Backtest Elo vs Elo plus EPA, 2024 to 2026 week 8 (writes a CSV to `reports/output/`) | `python -m scripts.backtest_nfl_elo_epa` |
 | Load one season of past efficiency for the backtest | `python -m scripts.import_historical_nfl_efficiency --season 2025` |
