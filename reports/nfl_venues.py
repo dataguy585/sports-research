@@ -93,6 +93,96 @@ STADIUM_LOCATIONS = {
         "longitude": -75.1675,
         "timezone": "America/New_York",
     },
+    "BOS00": {
+        "city": "Foxborough",
+        "latitude": 42.0909,
+        "longitude": -71.2643,
+        "timezone": "America/New_York",
+    },
+    "BUF00": {
+        "city": "Orchard Park",
+        "latitude": 42.7740,
+        "longitude": -78.7870,
+        "timezone": "America/New_York",
+    },
+    "CIN00": {
+        "city": "Cincinnati",
+        "latitude": 39.0954,
+        "longitude": -84.5162,
+        "timezone": "America/New_York",
+    },
+    "CLE00": {
+        "city": "Cleveland",
+        "latitude": 41.5061,
+        "longitude": -81.6994,
+        "timezone": "America/New_York",
+    },
+    "DAL00": {
+        "city": "Arlington",
+        "latitude": 32.7478,
+        "longitude": -97.0928,
+        "timezone": "America/Chicago",
+    },
+    "DEN00": {
+        "city": "Denver",
+        "latitude": 39.7439,
+        "longitude": -105.0200,
+        "timezone": "America/Denver",
+    },
+    "GNB00": {
+        "city": "Green Bay",
+        "latitude": 44.5009,
+        "longitude": -88.0613,
+        "timezone": "America/Chicago",
+    },
+    "IND00": {
+        "city": "Indianapolis",
+        "latitude": 39.7601,
+        "longitude": -86.1638,
+        "timezone": "America/Indiana/Indianapolis",
+    },
+    "JAX00": {
+        "city": "Jacksonville",
+        "latitude": 30.3239,
+        "longitude": -81.6375,
+        "timezone": "America/New_York",
+    },
+    "KAN00": {
+        "city": "Kansas City",
+        "latitude": 39.0489,
+        "longitude": -94.4839,
+        "timezone": "America/Chicago",
+    },
+    "MIA00": {
+        "city": "Miami Gardens",
+        "latitude": 25.9581,
+        "longitude": -80.2389,
+        "timezone": "America/New_York",
+    },
+    "PIT00": {
+        "city": "Pittsburgh",
+        "latitude": 40.4467,
+        "longitude": -80.0158,
+        "timezone": "America/New_York",
+    },
+    "SFO01": {
+        "city": "Santa Clara",
+        "latitude": 37.4030,
+        "longitude": -121.9700,
+        "timezone": "America/Los_Angeles",
+    },
+    "TAM00": {
+        "city": "Tampa",
+        "latitude": 27.9758,
+        "longitude": -82.5033,
+        "timezone": "America/New_York",
+    },
+    "WAS00": {
+        "city": "Landover",
+        "latitude": 38.9078,
+        "longitude": -76.8644,
+        "timezone": "America/New_York",
+    },
 }
 
 def normalize_roof(
