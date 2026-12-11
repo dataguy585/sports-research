@@ -86,8 +86,26 @@ Copy that file to another machine.
 collectors, `reports/nfl_slate.py`, `scripts/checkpoint_nfl.py` and two service
 files under `systemd/`.
 
-## Not yet on GitHub
+## Experimental model: Elo plus efficiency (v1.3)
 
-These exist only on the server and are not described here yet:
-`models/elo_v1_3.py`, `scripts/backtest_nfl_elo_epa.py`,
-`scripts/compare_nfl_models.py`, `scripts/import_historical_nfl_efficiency.py`.
+Each checkpoint saves a v1.3 prediction beside the v1.2 one, so it can be judged
+on predictions made before kickoff. Reports still show v1.2. Games without
+efficiency data get v1.2 only. When counting grades, group by `model_version`.
+
+`models/elo_v1_3.py` starts from v1.2 and adjusts for offense and defense
+efficiency (EPA per play). Its weights are first guesses and have not been tuned.
+
+| To do this | Command |
+|---|---|
+| Score the saved v1.2 and v1.3 predictions | `python -m scripts.compare_saved_models` |
+| Rebuild v1.3 for past graded games and compare | `python -m scripts.compare_nfl_models` |
+| Backtest Elo vs Elo plus EPA, 2024 to 2026 week 8 (writes a CSV to `reports/output/`) | `python -m scripts.backtest_nfl_elo_epa` |
+| Load one season of past efficiency for the backtest | `python -m scripts.import_historical_nfl_efficiency --season 2025` |
+
+The backtest and import use files that are **not** on GitHub:
+
+- `database/research/nfl_backtest.db`. No script here creates its
+  `historical_team_efficiency` table, so back this file up.
+- `data/historical/nfl/play_by_play_YEAR.csv`, needed by the import.
+
+The backtest also needs 2024 to 2026 results in the main database.
