@@ -95,7 +95,7 @@ The starter comes from the nflverse schedule, so a very late change can be misse
 A "QB change" note is saved with the prediction when the adjustment applies.
 
 On 2023 to 2026 games (settings chosen on 2018 to 2022), Brier score, lower is
-better: v1.2 0.2233, v1.3 0.2215, v1.4 0.2193, market 0.2105.
+better: v1.2 0.2233, v1.3 0.2215, v1.4 0.2197, market 0.2105.
 
 ## Experimental model: Elo plus efficiency (v1.3)
 
