@@ -1,21 +1,22 @@
-"""Score the v1.2 and v1.3 predictions that were saved before kickoff.
+"""Score the experimental models against v1.2 on saved predictions.
 
-Read-only. Uses each game's latest checkpoint that has both versions.
+Read-only. Uses each game's latest checkpoint that has both v1.2 and the
+challenger, so each comparison covers exactly the same games.
 Lower Brier score is better.
 """
 
 import sqlite3
 
 from database.db import DB_PATH
-from models import elo_v1_2, elo_v1_3
+from models import elo_v1_2, elo_v1_3, elo_v1_4
 
 
 QUERY = """
 WITH paired AS (
     SELECT
         a.event_id,
-        ga.home_model_brier AS v12,
-        gb.home_model_brier AS v13,
+        ga.home_model_brier AS base,
+        gb.home_model_brier AS challenger,
         ga.home_market_brier AS market,
         ROW_NUMBER() OVER (
             PARTITION BY a.event_id
@@ -31,7 +32,7 @@ WITH paired AS (
     WHERE a.model_version = ?
       AND b.model_version = ?
 )
-SELECT COUNT(*), AVG(v12), AVG(v13), AVG(market)
+SELECT COUNT(*), AVG(base), AVG(challenger), AVG(market)
 FROM paired
 WHERE newest = 1
 """
@@ -39,24 +40,22 @@ WHERE newest = 1
 
 def main():
     uri = DB_PATH.resolve().as_uri() + "?mode=ro"
+    print("=== SAVED PREDICTIONS vs v1.2 ===")
+    print("Brier score (lower is better)")
 
     with sqlite3.connect(uri, uri=True) as conn:
-        games, v12, v13, market = conn.execute(
-            QUERY,
-            (elo_v1_2.MODEL_VERSION, elo_v1_3.MODEL_VERSION),
-        ).fetchone()
+        for label, model in (("v1.3", elo_v1_3), ("v1.4", elo_v1_4)):
+            games, base, challenger, market = conn.execute(
+                QUERY,
+                (elo_v1_2.MODEL_VERSION, model.MODEL_VERSION),
+            ).fetchone()
 
-    print("=== SAVED PREDICTIONS: v1.2 vs v1.3 ===")
-    print(f"Graded games: {games}")
+            print(f"\n{label}: {games} graded games")
 
-    if not games:
-        print("Nothing to compare yet.")
-        return
-
-    print("Brier score (lower is better)")
-    print(f"  v1.2:   {v12:.4f}")
-    print(f"  v1.3:   {v13:.4f}")
-    print(f"  Market: {market:.4f}")
+            if games:
+                print(f"  v1.2:   {base:.4f}")
+                print(f"  {label}:   {challenger:.4f}")
+                print(f"  Market: {market:.4f}")
 
 
 if __name__ == "__main__":
