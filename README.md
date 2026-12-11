@@ -54,6 +54,10 @@ sqlite3 -readonly database/sports.db "SELECT id FROM collection_runs WHERE sport
 | Preview grading (writes nothing) | `python -m scripts.grade_nfl_predictions_v2` |
 | Elo vs market backtest | `python -m evaluation.elo_vs_market` |
 
+The slate ranks games with v1.2 and shows v1.4 beside it. A **QB CHANGE** line
+means the listed starter is not who started most of the team's last 8 games
+(injury backup or new starter). For games more than a week out, treat it as early.
+
 Note: the backtests in `evaluation/` do not apply the 50% offseason regression
 that the live model uses.
 

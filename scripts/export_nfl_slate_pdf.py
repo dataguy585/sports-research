@@ -1,8 +1,10 @@
 import argparse
+import re
 import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
+from xml.sax.saxutils import escape
 from zoneinfo import ZoneInfo
 
 from reportlab.lib import colors
@@ -11,7 +13,8 @@ from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import (
-    PageBreak,
+    CondPageBreak,
+    KeepTogether,
     Paragraph,
     Preformatted,
     SimpleDocTemplate,
@@ -66,21 +69,112 @@ def add_page_number(canvas, doc):
     canvas.restoreState()
 
 
-def split_report(text: str):
-    sections = []
-    current = []
+# Lines that start a block which should stay together on one page.
+BLOCK_START = re.compile(
+    r"^(INJURY CONTEXT|EFFICIENCY CONTEXT|WEATHER|BEST AVAILABLE|"
+    r"FAIR MONEYLINE|MARKET |LINE MOVEMENT|NFL-ELO|\d+\. )"
+)
+# Of those, the ones that are labels and get bold type.
+LABEL = re.compile(r"^[A-Z]")
 
-    for line in text.splitlines():
-        if line.startswith("=" * 10) and current:
-            sections.append("\n".join(current).rstrip())
-            current = [line]
-        else:
-            current.append(line)
 
-    if current:
-        sections.append("\n".join(current).rstrip())
+def is_rule(line, character):
+    return line.startswith(character * 10) and not line.strip(character)
 
-    return [section for section in sections if section.strip()]
+
+def report_flowables(text, heading_style, game_style, body_style):
+    """Lay out the text report, printing each heading exactly once."""
+    bold_style = ParagraphStyle(
+        "SlateBold", parent=body_style, fontName="Courier-Bold"
+    )
+    warning_style = ParagraphStyle(
+        "SlateWarning",
+        parent=bold_style,
+        textColor=colors.HexColor("#b00020"),
+    )
+
+    story = []
+    block = []
+
+    def flush():
+        while block and not block[-1][0].strip():
+            block.pop()
+
+        if not block:
+            return
+
+        pieces = []
+        plain = []
+
+        def flush_plain():
+            if plain:
+                pieces.append(
+                    Preformatted(
+                        "\n".join(plain), body_style, maxLineLength=98
+                    )
+                )
+                plain.clear()
+
+        for line, style in block:
+            if style is None:
+                plain.append(line)
+            else:
+                flush_plain()
+                pieces.append(
+                    Preformatted(line, style, maxLineLength=98)
+                )
+
+        flush_plain()
+        story.append(KeepTogether(pieces))
+        story.append(Spacer(1, body_style.leading * 0.8))
+        block.clear()
+
+    lines = text.splitlines()
+    index = 0
+
+    while index < len(lines):
+        line = lines[index]
+        following = lines[index + 1] if index + 1 < len(lines) else ""
+
+        if is_rule(line, "="):
+            closing = lines[index + 2] if index + 2 < len(lines) else ""
+
+            if is_rule(closing, "="):
+                flush()
+                # The title page already names the report.
+                if "SLATE REPORT" not in following:
+                    story.append(CondPageBreak(1.5 * inch))
+                    story.append(
+                        Paragraph(escape(following), heading_style)
+                    )
+                index += 3
+                continue
+
+            index += 1
+            continue
+
+        if is_rule(line, "-") and following.startswith("#"):
+            flush()
+            story.append(CondPageBreak(2.5 * inch))
+            story.append(Paragraph(escape(following), game_style))
+            index += 2
+            continue
+
+        if BLOCK_START.match(line):
+            flush()
+
+        if "QB CHANGE:" in line:
+            block.append((line, warning_style))
+        elif BLOCK_START.match(line) and LABEL.match(line):
+            block.append((line, bold_style))
+        elif line.strip() or block:
+            block.append((line, None))
+
+        index += 1
+
+    flush()
+
+    return story
 
 
 def main():
@@ -163,16 +257,23 @@ def main():
         textColor=colors.HexColor("#111111"),
     )
 
+    game_style = ParagraphStyle(
+        "GameHeader",
+        parent=section_style,
+        fontSize=13,
+        leading=16,
+        spaceBefore=10,
+        borderPadding=(3, 4, 3, 4),
+        backColor=colors.HexColor("#e8eef5"),
+        spaceAfter=10,
+    )
+
     mono_style = ParagraphStyle(
         "SlateMono",
         fontName="Courier",
-        fontSize=6.8,
-        leading=8.3,
-        leftIndent=0,
-        rightIndent=0,
-        spaceBefore=3,
-        spaceAfter=7,
-        textColor=colors.HexColor("#111111"),
+        fontSize=9,
+        leading=11,
+        textColor=colors.HexColor("#000000"),
     )
 
     story = []
@@ -204,45 +305,9 @@ def main():
 
     story.append(Spacer(1, 0.08 * inch))
 
-    sections = split_report(slate)
-
-    if not sections:
-        story.append(
-            Preformatted(
-                slate,
-                mono_style,
-                maxLineLength=115,
-            )
-        )
-    else:
-        for index, section in enumerate(sections):
-            lines = section.splitlines()
-
-            heading = None
-            for line in lines[:6]:
-                stripped = line.strip(" =-")
-                if stripped and len(stripped) <= 90:
-                    heading = stripped
-                    break
-
-            if heading:
-                story.append(
-                    Paragraph(
-                        heading.replace("&", "&amp;"),
-                        section_style,
-                    )
-                )
-
-            story.append(
-                Preformatted(
-                    section,
-                    mono_style,
-                    maxLineLength=115,
-                )
-            )
-
-            if index < len(sections) - 1:
-                story.append(Spacer(1, 0.05 * inch))
+    story.extend(
+        report_flowables(slate, section_style, game_style, mono_style)
+    )
 
     doc.build(
         story,
