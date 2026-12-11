@@ -42,7 +42,6 @@ def load_run(run_id):
             (run_id,),
         ).fetchone()
 
-    snapshot_dt = datetime.fromisoformat(snapshot_time)
 
 def build_ratings(sport, snapshot_time):
     eastern = ZoneInfo("America/New_York")

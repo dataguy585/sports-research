@@ -5,7 +5,7 @@ from statistics import median
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from models.elo import (
+from models.elo_v1_2 import (
     predict_run,
     MODEL_VERSION,
     K_FACTOR,

@@ -102,7 +102,7 @@ def collect(config=None):
     if not API_KEY:
         print("STATUS: CONFIGURATION_ERROR")
         print("ODDS_API_KEY is missing from .env")
-        return "CONFIGURATION_ERROR"
+        return "CONFIGURATION_ERROR", None
 
     url = f"{BASE_URL}/sports/{sport}/odds/"
 
@@ -148,7 +148,7 @@ def collect(config=None):
             metadata=metadata,
         )
 
-        record_run(
+        run_id = record_run(
             status="DATA_SOURCE_FAILURE",
             path=path,
             payload_hash=payload_hash,
@@ -161,7 +161,7 @@ def collect(config=None):
 
         print("STATUS: DATA_SOURCE_FAILURE")
         print(f"Saved failure snapshot: {path}")
-        return "DATA_SOURCE_FAILURE"
+        return "DATA_SOURCE_FAILURE", run_id
 
     except ValueError as exc:
         error_message = f"Invalid JSON: {exc}"
@@ -169,10 +169,12 @@ def collect(config=None):
         path, payload_hash, retrieved_at = save_snapshot(
             payload={"error": error_message},
             status="DATA_SOURCE_FAILURE",
+            sport=sport,
+            markets=markets,
             metadata=metadata,
         )
 
-        record_run(
+        run_id = record_run(
             status="DATA_SOURCE_FAILURE",
             path=path,
             payload_hash=payload_hash,
@@ -185,16 +187,18 @@ def collect(config=None):
 
         print("STATUS: DATA_SOURCE_FAILURE")
         print(f"Saved failure snapshot: {path}")
-        return
+        return "DATA_SOURCE_FAILURE", run_id
 
     if not isinstance(data, list):
         path, payload_hash, retrieved_at = save_snapshot(
             payload=data,
             status="INVALID_RESPONSE",
+            sport=sport,
+            markets=markets,
             metadata=metadata,
         )
 
-        record_run(
+        run_id = record_run(
             status="INVALID_RESPONSE",
             path=path,
             payload_hash=payload_hash,
@@ -206,7 +210,7 @@ def collect(config=None):
 
         print("STATUS: INVALID_RESPONSE")
         print(f"Saved snapshot: {path}")
-        return "INVALID_RESPONSE"
+        return "INVALID_RESPONSE", run_id
 
     if len(data) == 0:
         metadata["event_count"] = 0
@@ -215,10 +219,12 @@ def collect(config=None):
         path, payload_hash, retrieved_at = save_snapshot(
             payload=data,
             status="EMPTY_MARKET",
+            sport=sport,
+            markets=markets,
             metadata=metadata,
         )
 
-        record_run(
+        run_id = record_run(
             status="EMPTY_MARKET",
             path=path,
             payload_hash=payload_hash,
@@ -231,7 +237,7 @@ def collect(config=None):
         print("STATUS: EMPTY_MARKET")
         print(f"The API returned zero {config['name'].upper()} events.")
         print(f"Saved snapshot: {path}")
-        return "EMPTY_MARKET"
+        return "EMPTY_MARKET", run_id
 
     bookmaker_count = sum(
         len(event.get("bookmakers", []))

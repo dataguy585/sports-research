@@ -5,7 +5,7 @@ import sqlite3
 from datetime import datetime, timezone
 
 from database.db import DB_PATH
-from models.elo import MODEL_VERSION, predict_run
+from models.elo_v1_2 import MODEL_VERSION, predict_run
 from reports.efficiency_context import matchup_efficiency_context
 from reports.injury_context import matchup_injury_context
 from reports.nfl_slate import (
