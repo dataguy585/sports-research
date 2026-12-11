@@ -53,10 +53,20 @@ sqlite3 -readonly database/sports.db "SELECT id FROM collection_runs WHERE sport
 | Fetch weather now | `python -m collectors.nfl_weather` |
 | Preview grading (writes nothing) | `python -m scripts.grade_nfl_predictions_v2` |
 | Elo vs market backtest | `python -m evaluation.elo_vs_market` |
+| Did the market move toward the model? | `python -m scripts.closing_line_value` |
+| Preview the cost of a player props pull | `python -m collectors.nfl_props --team Steelers` |
+| Pull player props (spends API credits) | add `--yes` to the line above |
+| Re-download the extra nflverse stats | `python -m collectors.nflverse_extras` |
 
 The slate ranks games with v1.2 and shows v1.4 beside it. A **QB CHANGE** line
 means the listed starter is not who started most of the team's last 8 games
 (injury backup or new starter). For games more than a week out, treat it as early.
+
+The slate also names injured players (with share of recent snaps and the depth
+chart replacement), game info, and a side-by-side stat table from nflverse. These
+are for reading only and do not change any model. Downloads are cached in
+`data/nflverse/` for 12 hours, so the first report of the day is slower. Props are
+saved in the `nfl_player_props` table and are never pulled on a schedule.
 
 Note: the backtests in `evaluation/` do not apply the 50% offseason regression
 that the live model uses.

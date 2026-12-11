@@ -18,6 +18,7 @@ from models.elo_v1_2 import (
 from reports.injury_context import matchup_injury_context
 from reports.nfl_week import get_nfl_week, normalize_team
 from reports.efficiency_context import matchup_efficiency_context
+from reports.extra_context import injury_lines, matchup_lines
 from reports.weather_context import matchup_weather_context
 
 DB_PATH = Path("database/sports.db")
@@ -837,14 +838,21 @@ def main():
 
         if injury_context["status"] == "VALID":
             print("  Status: VALID")
-            print(
-                f"  {away}: "
-                f"{len(injury_context['away'])} listed"
-            )
-            print(
-                f"  {home}: "
-                f"{len(injury_context['home'])} listed"
-            )
+            for team, side in ((away, "away"), (home, "home")):
+                try:
+                    lines = injury_lines(
+                        team,
+                        injury_context[side],
+                        nfl_week,
+                        run["retrieved_at"],
+                    )
+                except Exception as exc:
+                    lines = [
+                        f"  {team}: {len(injury_context[side])} listed",
+                        f"    Names unavailable: {exc}",
+                    ]
+
+                print("\n".join(lines))
 
         elif injury_context["status"] == "STALE":
             print("  Status: STALE")
@@ -861,6 +869,16 @@ def main():
                 f"  {injury_context['reason']}"
             )
         print()
+
+        if nfl_week is not None:
+            try:
+                print("\n".join(matchup_lines(away, home, nfl_week)))
+            except Exception as exc:
+                print("PLAYERS AND MATCHUP STATS")
+                print(f"  Unavailable: {exc}")
+
+            print()
+
         print("EFFICIENCY CONTEXT")
 
         if efficiency_context["status"] == "VALID":
