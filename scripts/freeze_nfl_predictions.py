@@ -5,6 +5,7 @@ import sqlite3
 from datetime import datetime, timezone
 
 from database.db import DB_PATH
+from models import elo_v1_3
 from models.elo_v1_2 import MODEL_VERSION, predict_run
 from reports.efficiency_context import matchup_efficiency_context
 from reports.injury_context import matchup_injury_context
@@ -17,6 +18,165 @@ from reports.nfl_slate import (
 )
 from reports.nfl_week import get_current_nfl_week, get_nfl_week, normalize_team
 from reports.weather_context import matchup_weather_context
+
+
+INSERT_SQL = """
+    INSERT OR IGNORE INTO prediction_snapshots (
+        created_at,
+        sport,
+        season,
+        week,
+        collection_run_id,
+        event_id,
+        commence_time,
+        home_team,
+        away_team,
+        model_version,
+        snapshot_type,
+        sportsbook_count,
+        home_market_probability,
+        away_market_probability,
+        home_model_probability,
+        away_model_probability,
+        model_disagreement_team,
+        model_disagreement_pp,
+        research_status,
+        home_best_moneyline,
+        home_best_moneyline_book,
+        away_best_moneyline,
+        away_best_moneyline_book,
+        home_fair_moneyline,
+        away_fair_moneyline,
+        home_spread,
+        away_spread,
+        total,
+        efficiency_snapshot_id,
+        efficiency_through_week,
+        home_off_epa_per_play,
+        home_def_epa_per_play,
+        home_off_success_rate,
+        home_dropback_epa_per_play,
+        home_rush_epa_per_play,
+        home_recent_games,
+        home_recent_off_epa_per_play,
+        home_recent_def_epa_per_play,
+        home_recent_off_success_rate,
+        home_recent_dropback_epa_per_play,
+        home_recent_rush_epa_per_play,
+        away_off_epa_per_play,
+        away_def_epa_per_play,
+        away_off_success_rate,
+        away_dropback_epa_per_play,
+        away_rush_epa_per_play,
+        away_recent_games,
+        away_recent_off_epa_per_play,
+        away_recent_def_epa_per_play,
+        away_recent_off_success_rate,
+        away_recent_dropback_epa_per_play,
+        away_recent_rush_epa_per_play,
+        injury_snapshot_id,
+        injury_status,
+        injury_expected_week,
+        injury_latest_week,
+        weather_snapshot_id,
+        weather_status,
+        weather_freshness,
+        weather_horizon_hours,
+        stadium,
+        roof_type,
+        weather_relevant,
+        temperature_f,
+        precipitation_in,
+        wind_mph,
+        wind_gust_mph,
+        notes
+    )
+    VALUES (
+        :created_at,
+        :sport,
+        :season,
+        :week,
+        :collection_run_id,
+        :event_id,
+        :commence_time,
+        :home_team,
+        :away_team,
+        :model_version,
+        :snapshot_type,
+        :sportsbook_count,
+        :home_market_probability,
+        :away_market_probability,
+        :home_model_probability,
+        :away_model_probability,
+        :model_disagreement_team,
+        :model_disagreement_pp,
+        :research_status,
+        :home_best_moneyline,
+        :home_best_moneyline_book,
+        :away_best_moneyline,
+        :away_best_moneyline_book,
+        :home_fair_moneyline,
+        :away_fair_moneyline,
+        :home_spread,
+        :away_spread,
+        :total,
+        :efficiency_snapshot_id,
+        :efficiency_through_week,
+        :home_off_epa_per_play,
+        :home_def_epa_per_play,
+        :home_off_success_rate,
+        :home_dropback_epa_per_play,
+        :home_rush_epa_per_play,
+        :home_recent_games,
+        :home_recent_off_epa_per_play,
+        :home_recent_def_epa_per_play,
+        :home_recent_off_success_rate,
+        :home_recent_dropback_epa_per_play,
+        :home_recent_rush_epa_per_play,
+        :away_off_epa_per_play,
+        :away_def_epa_per_play,
+        :away_off_success_rate,
+        :away_dropback_epa_per_play,
+        :away_rush_epa_per_play,
+        :away_recent_games,
+        :away_recent_off_epa_per_play,
+        :away_recent_def_epa_per_play,
+        :away_recent_off_success_rate,
+        :away_recent_dropback_epa_per_play,
+        :away_recent_rush_epa_per_play,
+        :injury_snapshot_id,
+        :injury_status,
+        :injury_expected_week,
+        :injury_latest_week,
+        :weather_snapshot_id,
+        :weather_status,
+        :weather_freshness,
+        :weather_horizon_hours,
+        :stadium,
+        :roof_type,
+        :weather_relevant,
+        :temperature_f,
+        :precipitation_in,
+        :wind_mph,
+        :wind_gust_mph,
+        :notes
+    )
+"""
+
+
+def shadow_predictions(run_id):
+    """Experimental v1.3 predictions, keyed by event and team.
+
+    Any failure is reported and ignored so v1.2 is still saved.
+    """
+    try:
+        return {
+            (row["event_id"], row["outcome_name"]): row
+            for row in elo_v1_3.predict_run(run_id)
+        }
+    except Exception as exc:
+        print(f"WARNING: v1.3 unavailable, saving v1.2 only: {exc!r}")
+        return {}
 
 
 def freeze_run(
@@ -82,6 +242,9 @@ def freeze_run(
             row["model_probability"]
         for row in predictions
     }
+
+    shadow = shadow_predictions(run_id)
+    shadow_inserted = 0
 
     current_week = get_current_nfl_week(season)
 
@@ -502,151 +665,7 @@ def freeze_run(
                 None,
         }
 
-        cursor = conn.execute(
-            """
-            INSERT OR IGNORE INTO prediction_snapshots (
-                created_at,
-                sport,
-                season,
-                week,
-                collection_run_id,
-                event_id,
-                commence_time,
-                home_team,
-                away_team,
-                model_version,
-                snapshot_type,
-                sportsbook_count,
-                home_market_probability,
-                away_market_probability,
-                home_model_probability,
-                away_model_probability,
-                model_disagreement_team,
-                model_disagreement_pp,
-                research_status,
-                home_best_moneyline,
-                home_best_moneyline_book,
-                away_best_moneyline,
-                away_best_moneyline_book,
-                home_fair_moneyline,
-                away_fair_moneyline,
-                home_spread,
-                away_spread,
-                total,
-                efficiency_snapshot_id,
-                efficiency_through_week,
-                home_off_epa_per_play,
-                home_def_epa_per_play,
-                home_off_success_rate,
-                home_dropback_epa_per_play,
-                home_rush_epa_per_play,
-                home_recent_games,
-                home_recent_off_epa_per_play,
-                home_recent_def_epa_per_play,
-                home_recent_off_success_rate,
-                home_recent_dropback_epa_per_play,
-                home_recent_rush_epa_per_play,
-                away_off_epa_per_play,
-                away_def_epa_per_play,
-                away_off_success_rate,
-                away_dropback_epa_per_play,
-                away_rush_epa_per_play,
-                away_recent_games,
-                away_recent_off_epa_per_play,
-                away_recent_def_epa_per_play,
-                away_recent_off_success_rate,
-                away_recent_dropback_epa_per_play,
-                away_recent_rush_epa_per_play,
-                injury_snapshot_id,
-                injury_status,
-                injury_expected_week,
-                injury_latest_week,
-                weather_snapshot_id,
-                weather_status,
-                weather_freshness,
-                weather_horizon_hours,
-                stadium,
-                roof_type,
-                weather_relevant,
-                temperature_f,
-                precipitation_in,
-                wind_mph,
-                wind_gust_mph,
-                notes
-            )
-            VALUES (
-                :created_at,
-                :sport,
-                :season,
-                :week,
-                :collection_run_id,
-                :event_id,
-                :commence_time,
-                :home_team,
-                :away_team,
-                :model_version,
-                :snapshot_type,
-                :sportsbook_count,
-                :home_market_probability,
-                :away_market_probability,
-                :home_model_probability,
-                :away_model_probability,
-                :model_disagreement_team,
-                :model_disagreement_pp,
-                :research_status,
-                :home_best_moneyline,
-                :home_best_moneyline_book,
-                :away_best_moneyline,
-                :away_best_moneyline_book,
-                :home_fair_moneyline,
-                :away_fair_moneyline,
-                :home_spread,
-                :away_spread,
-                :total,
-                :efficiency_snapshot_id,
-                :efficiency_through_week,
-                :home_off_epa_per_play,
-                :home_def_epa_per_play,
-                :home_off_success_rate,
-                :home_dropback_epa_per_play,
-                :home_rush_epa_per_play,
-                :home_recent_games,
-                :home_recent_off_epa_per_play,
-                :home_recent_def_epa_per_play,
-                :home_recent_off_success_rate,
-                :home_recent_dropback_epa_per_play,
-                :home_recent_rush_epa_per_play,
-                :away_off_epa_per_play,
-                :away_def_epa_per_play,
-                :away_off_success_rate,
-                :away_dropback_epa_per_play,
-                :away_rush_epa_per_play,
-                :away_recent_games,
-                :away_recent_off_epa_per_play,
-                :away_recent_def_epa_per_play,
-                :away_recent_off_success_rate,
-                :away_recent_dropback_epa_per_play,
-                :away_recent_rush_epa_per_play,
-                :injury_snapshot_id,
-                :injury_status,
-                :injury_expected_week,
-                :injury_latest_week,
-                :weather_snapshot_id,
-                :weather_status,
-                :weather_freshness,
-                :weather_horizon_hours,
-                :stadium,
-                :roof_type,
-                :weather_relevant,
-                :temperature_f,
-                :precipitation_in,
-                :wind_mph,
-                :wind_gust_mph,
-                :notes
-            )
-            """,
-            values,
-        )
+        cursor = conn.execute(INSERT_SQL, values)
 
         if cursor.rowcount == 1:
             inserted += 1
@@ -662,6 +681,40 @@ def freeze_run(
                 f"run {run_id} already frozen"
             )
 
+        # Save v1.3 beside v1.2. Games without efficiency data are
+        # skipped, because v1.3 would only repeat v1.2 there.
+        home_shadow = shadow.get((event_id, home))
+        away_shadow = shadow.get((event_id, away))
+
+        if (
+            home_shadow
+            and away_shadow
+            and home_shadow["efficiency_snapshot_id"] is not None
+        ):
+            home_v13 = home_shadow["model_probability"]
+            away_v13 = away_shadow["model_probability"]
+            v13_team, v13_edge = max(
+                (home, home_v13 - home_market),
+                (away, away_v13 - away_market),
+                key=lambda item: item[1],
+            )
+
+            shadow_cursor = conn.execute(
+                INSERT_SQL,
+                {
+                    **values,
+                    "model_version": elo_v1_3.MODEL_VERSION,
+                    "home_model_probability": home_v13,
+                    "away_model_probability": away_v13,
+                    "model_disagreement_team": v13_team,
+                    "model_disagreement_pp": v13_edge * 100,
+                    "research_status": research_status(v13_edge),
+                    "efficiency_snapshot_id":
+                        home_shadow["efficiency_snapshot_id"],
+                },
+            )
+            shadow_inserted += shadow_cursor.rowcount
+
     conn.commit()
     conn.close()
 
@@ -671,6 +724,7 @@ def freeze_run(
     print(f"Model:        {MODEL_VERSION}")
     print(f"Snapshot type:{snapshot_type}")
     print(f"Inserted:     {inserted}")
+    print(f"v1.3 shadow:  {shadow_inserted}")
     print(f"Skipped:      {skipped}")
 
 
